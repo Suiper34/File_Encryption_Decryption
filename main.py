@@ -1,5 +1,5 @@
 from os import path
-
+from docx import Document
 
 alphabets: list[str] = [
     'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l',
@@ -19,7 +19,7 @@ def caesarCipher(file_path: str, shiftNum: int, cryptType: int | str,
     Apply a Caesar cipher to a text file or a .docx and write the result to
     crypted_file_path.
 
-    - file_path: path to an existing file (.txt).
+    - file_path: path to an existing file (.txt or .docx).
     - shiftNum: integer shift (can be negative to shift backwards).
     - cryptType: 1 or 'encode' to encode, 2 or 'decode' to decode.
     - crypted_file_path: path for the output file.
@@ -34,6 +34,11 @@ def caesarCipher(file_path: str, shiftNum: int, cryptType: int | str,
     _, extension = path.splitext(file_path)
     extension = extension.lower()
 
+    # reject formats not processed as text
+    if extension in ('.pdf', '.jpg', '.jpeg', '.png', '.gif', '.exe', '.dll'):
+        raise ValueError(
+            f'Unsupported file type "{extension}".')
+
     try:
         shift_num = int(shiftNum)
     except Exception:
@@ -46,11 +51,11 @@ def caesarCipher(file_path: str, shiftNum: int, cryptType: int | str,
         elif crypt_type in ('2', 'decode'):
             crypt = 2
         else:
-            raise ValueError(f'Invalid cryptType string: {cryptType}')
+            raise ValueError(f'Invalid crypt type string: {cryptType}')
     elif isinstance(cryptType, int):
         if cryptType not in (1, 2):
             raise ValueError(
-                f'cryptType must be 1(encode) or 2(decode), got: {cryptType}')
+                f'Crypt type must be 1(encode) or 2(decode), got: {cryptType}')
         crypt = cryptType
     else:
         raise ValueError(f'Invalid crypt type: {type(cryptType)}')
@@ -59,48 +64,93 @@ def caesarCipher(file_path: str, shiftNum: int, cryptType: int | str,
 
     def shift_index(
             char_original_index: int, list_length: int, encode: bool) -> int:
-
         return (char_original_index + shift_num) % list_length if encode else (
             char_original_index - shift_num) % list_length
 
-    def crypt_text(word: str) -> str:
-
+    def crypt_text(text: str) -> str:
         crypted_chars: list[str] = []
-
-        for char in word:
+        for char in text:
             if char in upper_case:
                 char_index = upper_case.index(char)
                 crypted_chars.append(
-                    upper_case[
-                        shift_index(char_index, len(upper_case), is_encode)]
+                    upper_case[shift_index(
+                        char_index, len(upper_case), is_encode)]
                 )
-
             elif char in numbers:
                 char_index = numbers.index(char)
                 crypted_chars.append(
                     numbers[shift_index(char_index, len(numbers), is_encode)])
-
             elif char in alphabets:
                 char_index = alphabets.index(char)
                 crypted_chars.append(
-                    alphabets[
-                        shift_index(char_index, len(alphabets), is_encode)]
+                    alphabets[shift_index(
+                        char_index, len(alphabets), is_encode)]
                 )
-
             else:
                 crypted_chars.append(char)
         return ''.join(crypted_chars)
 
-    # reject binary/structured formats
-    if extension in (
-            '.docx', '.pdf', '.jpg', '.jpeg', '.png', '.gif', '.exe', '.dll'):
-        raise ValueError(
-            f'Unsupported file type "{extension}" for text-based \
-                Caesar cipher.\n'
-            )
+    print(
+        f'Processing file: {file_path} \
+            ({"encode" if is_encode else "decode"}, shift={shift_num})'
+    )
 
-    # Read input file as text with safe encoding handling
-    with open(file_path, 'r', encoding='utf-8') as user_file:
+    # handling for .docx files using python-docx
+    if extension == '.docx':
+        doc = Document(file_path)
+        new_doc = Document()
+
+        # process paragraphs in .docx
+        for a_paragraph in doc.paragraphs:
+            new_doc.add_paragraph(crypt_text(a_paragraph.text))
+
+        # create tables with the same dimensions and process cell texts
+        for table in doc.tables:
+            rows: int = len(table.rows)
+            cols: int = len(table.columns) if len(table.columns) > 0 else 0
+
+            # skip if unusual table structure
+            if cols == 0:
+                continue
+
+            new_table = new_doc.add_table(rows=rows, cols=cols)
+
+            # apply style if present
+            try:
+                new_table.style = table.style or None
+            except Exception:
+                pass
+
+            for i, row in enumerate(table.rows):
+                for j, cell in enumerate(row.cells):
+                    new_table.rows[i].cells[j].text = crypt_text(cell.text)
+
+        if crypted_file_path is None:
+            crypted_file_path = path.join(path.dirname(
+                file_path), 'encrypted_user_file.docx')
+
+        new_doc.save(crypted_file_path)
+        print(
+            f'.docx processing complete.\n \
+                Output written to: {crypted_file_path}')
+        return crypted_file_path
+
+    with open(file_path, 'r', encoding='utf-8', errors='replace') as user_file:
         file_content: list[str] = user_file.readlines()
 
-    new_file_content: list[str] = []
+    new_file_content: list[str] = [
+        crypt_text(a_line) for a_line in file_content]
+
+    if crypted_file_path is None:
+        crypted_file_path = path.join(path.dirname(
+            file_path), 'encrypted_user_file.txt')
+
+    with open(crypted_file_path, 'w', encoding='utf-8', errors='replace'
+              ) as crypted_file:
+        crypted_file.writelines(new_file_content)
+
+    print(
+        f'Text file processing complete!...Output written to:\n \
+            {crypted_file_path}')
+    return crypted_file_path
+
