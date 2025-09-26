@@ -1,4 +1,5 @@
 from os import path
+
 from docx import Document
 
 alphabets: list[str] = [
@@ -13,7 +14,7 @@ upper_case: list[str] = [
 numbers: list[str] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
 
 
-def caesarCipher(file_path: str, shiftNum: int, cryptType: int | str,
+def caesarCipher(file_path: str, shiftNum: int, cryptType: str,
                  crypted_file_path: str | None = None) -> str:
     """
     Apply a Caesar cipher to a text file or a .docx and write the result to
@@ -32,31 +33,24 @@ def caesarCipher(file_path: str, shiftNum: int, cryptType: int | str,
 
     # determine extension
     _, extension = path.splitext(file_path)
-    extension = extension.lower()
+    extension: str = extension.lower()
 
     # reject formats not processed as text
     if extension in ('.pdf', '.jpg', '.jpeg', '.png', '.gif', '.exe', '.dll'):
         raise ValueError(
             f'Unsupported file type "{extension}".')
 
-    try:
-        shift_num = int(shiftNum)
-    except Exception:
+    if not isinstance(shiftNum, int):
         raise ValueError(f'shiftNum must be an integer, got: {shiftNum}')
 
     if isinstance(cryptType, str):
         crypt_type = cryptType.strip().lower()
         if crypt_type in ('1', 'encode'):
-            crypt = 1
+            crypt: int = 1
         elif crypt_type in ('2', 'decode'):
-            crypt = 2
+            crypt: int = 2
         else:
             raise ValueError(f'Invalid crypt type string: {cryptType}')
-    elif isinstance(cryptType, int):
-        if cryptType not in (1, 2):
-            raise ValueError(
-                f'Crypt type must be 1(encode) or 2(decode), got: {cryptType}')
-        crypt = cryptType
     else:
         raise ValueError(f'Invalid crypt type: {type(cryptType)}')
 
@@ -64,24 +58,37 @@ def caesarCipher(file_path: str, shiftNum: int, cryptType: int | str,
 
     def shift_index(
             char_original_index: int, list_length: int, encode: bool) -> int:
-        return (char_original_index + shift_num) % list_length if encode else (
-            char_original_index - shift_num) % list_length
+        """
+        Handles both encoding and decoding by adjusting the index based on the
+        shift number and the operation type.
+        """
+        return (char_original_index + shiftNum) % list_length if encode else (
+            char_original_index - shiftNum) % list_length
 
     def crypt_text(text: str) -> str:
+        """
+        Encrypt or decrypt a string using the Caesar cipher.
+
+        Args:
+            text (str): The input text to encrypt or decrypt.
+
+        Returns:
+            str: The processed (encrypted/decrypted) text.
+        """
         crypted_chars: list[str] = []
         for char in text:
             if char in upper_case:
-                char_index = upper_case.index(char)
+                char_index: int = upper_case.index(char)
                 crypted_chars.append(
                     upper_case[shift_index(
                         char_index, len(upper_case), is_encode)]
                 )
             elif char in numbers:
-                char_index = numbers.index(char)
+                char_index: int = numbers.index(char)
                 crypted_chars.append(
                     numbers[shift_index(char_index, len(numbers), is_encode)])
             elif char in alphabets:
-                char_index = alphabets.index(char)
+                char_index: int = alphabets.index(char)
                 crypted_chars.append(
                     alphabets[shift_index(
                         char_index, len(alphabets), is_encode)]
@@ -92,7 +99,7 @@ def caesarCipher(file_path: str, shiftNum: int, cryptType: int | str,
 
     print(
         f'Processing file: {file_path} \
-            ({"encode" if is_encode else "decode"}, shift={shift_num})'
+            ({"encode" if is_encode else "decode"}, shift={shiftNum})'
     )
 
     # handling for .docx files using python-docx
@@ -126,12 +133,13 @@ def caesarCipher(file_path: str, shiftNum: int, cryptType: int | str,
                     new_table.rows[i].cells[j].text = crypt_text(cell.text)
 
         if crypted_file_path is None:
-            crypted_file_path = path.join(path.dirname(
-                file_path), 'encrypted_user_file.docx')
+            crypted_file_path = path.join(
+                path.dirname(file_path),
+                'encrypted_user_file.docx' if is_encode else 'decrypted_user_file.docx')
 
         new_doc.save(crypted_file_path)
         print(
-            f'.docx processing complete.\n \
+            f'\n.docx processing complete.\n \
                 Output written to: {crypted_file_path}')
         return crypted_file_path
 
@@ -142,15 +150,29 @@ def caesarCipher(file_path: str, shiftNum: int, cryptType: int | str,
         crypt_text(a_line) for a_line in file_content]
 
     if crypted_file_path is None:
-        crypted_file_path = path.join(path.dirname(
-            file_path), 'encrypted_user_file.txt')
+        crypted_file_path = path.join(
+            path.dirname(file_path),
+            'encrypted_user_file.txt' if is_encode else 'decrypted_user_file.txt')
 
     with open(crypted_file_path, 'w', encoding='utf-8', errors='replace'
               ) as crypted_file:
         crypted_file.writelines(new_file_content)
 
     print(
-        f'Text file processing complete!...Output written to:\n \
+        f'\nText file processing complete!...Output written to:\n \
             {crypted_file_path}')
     return crypted_file_path
 
+
+try:
+    file_path: str = input(
+        '\nEnter the path to your text file or file name:\n').strip()
+    shift_input: int = int(input(
+        '\nEnter the shift integer number (e.g. 9 or -12):\n'))
+    crypt_input = input(
+        '\nEnter 1 to encode or 2 to decode (or type "encode"/"decode"):\n'
+    ).strip()
+
+    crypted_file = caesarCipher(file_path, shift_input, crypt_input)
+except Exception as e:
+    print(f'Error: {e}')
